@@ -1,8 +1,9 @@
 
-from fastapi import FastAPI , HTTPException
+from fastapi import FastAPI , HTTPException, Form, Request
 from pydantic import BaseModel
 from groq import Groq
 from dotenv import load_dotenv
+from fastapi.templating import Jinja2Templates
 import os
 import json
 
@@ -10,6 +11,9 @@ load_dotenv()
 
 app = FastAPI()
 
+results = {}
+
+templates = Jinja2Templates(directory="templates")
 
 client = Groq(
     api_key=os.getenv("GROQ_API_KEY")
@@ -59,20 +63,58 @@ def rewrite_text(text):
     )
 
 
+@app.get("/")
+def home(request: Request):
+
+    return templates.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={}
+    )
+
+
+
 @app.post("/rewrite")
-def rewrite(data: Textinput):
-
-    if not data.text.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Text cannot be empty"
+def rewrite(request: Request, text: str = Form(" ")):
+    
+    if not text.strip():
+        return templates.TemplateResponse(
+            request=request,
+            name="index.html",
+            context={
+                "error": "Text cannot be empty"
+            }
         )
+    print("error")
 
-    response = rewrite_text(data.text)
+    response = rewrite_text(text)
 
-    return {
-        "original": data.text,
+    result = {
+        "original": text,
         "simple": response["simple"],
         "normal": response["normal"],
         "professional": response["professional"]
     }
+
+    results["latest"] = result
+
+    return templates.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={
+            "result": result
+        }
+    )
+
+
+@app.get("/rewrite")
+def get_rewrite(request: Request):
+
+    return templates.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={
+            "result": results.get("latest")
+        }
+    )
+
